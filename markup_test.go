@@ -148,12 +148,14 @@ func TestRegistryRegisterFilename(t *testing.T) {
 	r := NewRegistry()
 	r.RegisterFilename(FormatMarkdown, NewMarkdownRenderer(), "README")
 
-	result, err := r.Render("README", []byte("**bold**"))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Format != FormatMarkdown {
-		t.Errorf("Format = %v, want FormatMarkdown", result.Format)
+	for _, name := range []string{"README", "docs/README"} {
+		result, err := r.Render(name, []byte("**bold**"))
+		if err != nil {
+			t.Fatalf("Render(%q): %v", name, err)
+		}
+		if result.Format != FormatMarkdown {
+			t.Errorf("Render(%q).Format = %v, want FormatMarkdown", name, result.Format)
+		}
 	}
 }
 
