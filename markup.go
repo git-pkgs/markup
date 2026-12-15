@@ -225,6 +225,9 @@ func (r *Registry) lookup(filename string) (registryEntry, bool) {
 
 	// Special case: .rst.txt
 	if strings.HasSuffix(lower, ".rst.txt") {
+		if entry, ok := r.extensions[".rst.txt"]; ok {
+			return entry, true
+		}
 		if entry, ok := r.extensions[".rst"]; ok {
 			return entry, true
 		}
