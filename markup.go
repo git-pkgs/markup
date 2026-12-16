@@ -93,6 +93,7 @@ type Registry struct {
 	extensions   map[string]registryEntry
 	filenames    map[string]registryEntry
 	maxInputSize int
+	maxExtLen    int
 }
 
 type registryEntry struct {
@@ -100,7 +101,7 @@ type registryEntry struct {
 	renderer Renderer
 }
 
-// NewRegistry creates an empty registry with the default max input size (25MB).
+// NewRegistry creates an empty registry with the default max input size (1MB).
 func NewRegistry() *Registry {
 	return &Registry{
 		extensions:   make(map[string]registryEntry),
@@ -167,7 +168,9 @@ func NewDefaultRegistry() *Registry {
 // Extensions should include the leading dot (e.g. ".md").
 func (r *Registry) Register(format Format, renderer Renderer, extensions ...string) {
 	for _, ext := range extensions {
-		r.extensions[strings.ToLower(ext)] = registryEntry{format: format, renderer: renderer}
+		key := strings.ToLower(ext)
+		r.extensions[key] = registryEntry{format: format, renderer: renderer}
+		r.maxExtLen = max(r.maxExtLen, len(key))
 	}
 }
 
@@ -223,19 +226,23 @@ func (r *Registry) lookup(filename string) (registryEntry, bool) {
 		return entry, true
 	}
 
-	// Special case: .rst.txt
-	if strings.HasSuffix(lower, ".rst.txt") {
-		if entry, ok := r.extensions[".rst.txt"]; ok {
+	// Longest registered suffix wins, so ".md.txt" beats ".txt".
+	// Suffixes longer than any registered extension are skipped to bound the work,
+	// except .rst.txt, which falls back to .rst.
+	const rstTxt = ".rst.txt"
+	for i := max(0, len(lower)-max(r.maxExtLen, len(rstTxt))); i < len(lower); i++ {
+		if lower[i] != '.' {
+			continue
+		}
+		suffix := lower[i:]
+		if entry, ok := r.extensions[suffix]; ok {
 			return entry, true
 		}
-		if entry, ok := r.extensions[".rst"]; ok {
-			return entry, true
+		if suffix == rstTxt {
+			if entry, ok := r.extensions[".rst"]; ok {
+				return entry, true
+			}
 		}
-	}
-
-	ext := filepath.Ext(lower)
-	if entry, ok := r.extensions[ext]; ok {
-		return entry, true
 	}
 
 	return registryEntry{}, false
