@@ -177,6 +177,59 @@ func TestRegistryFilenameOverExtension(t *testing.T) {
 	}
 }
 
+func TestRegistryRegisterCompoundExtension(t *testing.T) {
+	rst := func(html string) RendererFunc {
+		return func([]byte) (string, error) { return html, nil }
+	}
+
+	only := NewRegistry()
+	only.Register(FormatRST, rst("<p>rst</p>"), ".rst.txt")
+	if result, err := only.Render("GUIDE.RsT.TxT", []byte("x")); err != nil || result.Format != FormatRST {
+		t.Errorf("compound-only: err = %v, Format = %v, want FormatRST with no error", err, result.Format)
+	}
+
+	both := NewRegistry()
+	both.Register(FormatRST, rst("<p>plain</p>"), ".rst")
+	both.Register(FormatRST, rst("<p>compound</p>"), ".rst.txt")
+	result, err := both.Render("GUIDE.RsT.TxT", []byte("x"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Format != FormatRST || result.HTML != "<p>compound</p>" {
+		t.Errorf("Format = %v, HTML = %q, want FormatRST and compound output", result.Format, result.HTML)
+	}
+
+	if _, err := both.Render("GUIDE.rst.txtx", []byte("x")); !errors.Is(err, ErrUnsupportedFormat) {
+		t.Errorf("Render() error = %v, want %v", err, ErrUnsupportedFormat)
+	}
+
+	short := NewRegistry()
+	short.Register(FormatRST, rst("<p>plain</p>"), ".rst", ".Ⱥ")
+	for _, name := range []string{"guide.rst.txt", "x.Ⱥ"} {
+		if result, err := short.Render(name, []byte("x")); err != nil || result.HTML != "<p>plain</p>" {
+			t.Errorf("Render(%q) = %q, %v, want plain output", name, result.HTML, err)
+		}
+	}
+
+	other := NewRegistry()
+	other.Register(FormatTextile, rst("<p>txt</p>"), ".txt")
+	other.Register(FormatMarkdown, rst("<p>md.txt</p>"), ".md.txt")
+	for name, want := range map[string]string{
+		"docs/NOTES.Md.Txt": "<p>md.txt</p>",
+		"notes.txt":         "<p>txt</p>",
+		"a.rst.txt":         "<p>txt</p>",
+		".txt":              "<p>txt</p>",
+	} {
+		result, err := other.Render(name, []byte("x"))
+		if err != nil || result.HTML != want {
+			t.Errorf("Render(%q) = %q, %v, want %q", name, result.HTML, err, want)
+		}
+	}
+	if _, err := other.Render("notes.md", []byte("x")); !errors.Is(err, ErrUnsupportedFormat) {
+		t.Errorf("Render(notes.md) error = %v, want %v", err, ErrUnsupportedFormat)
+	}
+}
+
 func TestRegistryUnsupportedFormat(t *testing.T) {
 	r := NewDefaultRegistry()
 	_, err := r.Render("README.xyz", []byte("hello"))
